@@ -295,6 +295,9 @@ of stacking."
      ;; notify: a desktop notice when a turn ends, the second reader of the
      ;; frames PUBLISH-EVENT lets out.
      (:file "surface/notify")
+     ;; herdr: what this shell tells herdr (working, idle, released) from its
+     ;; pane; client.lisp calls it.
+     (:file "surface/herdr")
      (:file "surface/health")
      (:file "surface/client")
      (:file "tui/timestamps")
@@ -577,6 +580,7 @@ specific than SYSTEM at the image-op seam below."))
      (:file "surface/sessions-live-test")
      (:file "surface/activity-test")
      (:file "surface/notify-test")
+     (:file "surface/herdr-test")
      (:file "surface/rows-test")
      ;; rpc-test drives the same WS fixtures: a program's lines through
      ;; `nodecode rpc' to a gateway and its frames back.

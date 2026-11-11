@@ -1113,7 +1113,8 @@ turn.started fact (`turn_started_at_ms'), or NIL without one."
     (setf (chat-model-expanded-tool-call model) nil))
   (unless handoff
     (setf model.turn-in-flight nil model.turn-started-at nil))
-  (setf model.turn-activity nil model.active-turn-id nil model.stop-requested nil))
+  (setf model.turn-activity nil model.active-turn-id nil model.stop-requested nil)
+  (unless handoff (herdr-report :idle)))
 
 (defun clear-retract-stash (model)
   (setf model.retract-stash nil
@@ -1129,6 +1130,7 @@ turn.started fact (`turn_started_at_ms'), or NIL without one."
   ;; the id was unknown, send that retracting cancel now — WS ordering puts it
   ;; behind the admission, so it always addresses a real turn.
   (setf model.active-turn-id (and (stringp turn-id) turn-id))
+  (herdr-report :working)
   (let ((stash model.retract-stash))
     (when (and stash (stringp turn-id) (null (getf stash :turn-id))
                (equal (getf stash :command-id)
@@ -2787,6 +2789,7 @@ session the shell ended on, or NIL when it never attached."
     (let ((prog (nlt:make-program model)))
       (nlk:note-boot-phase "shell-program")
       (setf model.program prog program prog)
+      (herdr-report :idle)
       (spawn "gateway-client-reconnector"
         (loop with delay = *sync-backoff-base-seconds*
               with failures = 0
@@ -3167,6 +3170,7 @@ nodecode manually"
        ;; the teardown below let go of the organism this shell started.
        (lambda (&aux (quit nil))
          (with-cleanup ((setf stop t) (bt2:signal-semaphore ingress-slots :count 256)
+                        (herdr-report :released)
                         (gateway-link-close model.ws)
                         ;; The organism this shell started goes with it, as it did
                         ;; when it ran inside it: join the boot (bounded -- it may

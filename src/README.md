@@ -544,6 +544,18 @@ origins refused, but local processes are not authenticated (the extension
 carries no token) — a speed bump, like the guard. Proof lane:
 `just chrome-check`.
 
+## herdr (this shell's state in herdr's agent list)
+
+Inside a [herdr](https://herdr.dev) pane the shell reports itself as the
+agent `nodecode`: `working` while its turn runs, `idle` from the moment it is
+up, released when it quits (`src/surface/herdr.lisp`). herdr detects a few
+agents natively and nodecode is not one, so without this it never reaches the
+agent list. The report is one detached `herdr pane report-agent` per change,
+sent from the shell because the gateway has no terminal and, with several
+shells attached, no single pane. It reads `HERDR_ENV`, `HERDR_PANE_ID` and
+`HERDR_BIN_PATH`, which herdr sets for every process in a pane; outside herdr
+it does nothing, and it has no setting.
+
 ## Notify (a desktop notice when a turn ends)
 
 A `notify` section in the shared config pops a desktop notification when a
