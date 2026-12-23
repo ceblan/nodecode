@@ -1,0 +1,95 @@
+{
+  "groups": [
+    {
+      "name": "Getting started",
+      "pages": [
+        {
+          "slug": "",
+          "title": "Overview",
+          "summary": "What Nodecode is, and the reference in reading order."
+        },
+        "install",
+        "quickstart",
+        "first-run",
+        "pricing",
+        "support",
+        "troubleshooting",
+        "faq",
+        "changelog"
+      ]
+    },
+    {
+      "name": "Cyber v1",
+      "pages": [
+        "cyber",
+        "websocket",
+        "cyber-strix",
+        "cyber-pentagi",
+        "cyber-pentestgpt",
+        "cyber-claude-code",
+        "cyber-cline",
+        "cyber-opencode",
+        "cyber-litellm"
+      ]
+    },
+    {
+      "name": "Use",
+      "pages": [
+        {
+          "fold": "Shell",
+          "pages": [
+            "shell",
+            "sessions",
+            "slash-commands",
+            "cli"
+          ]
+        },
+        {
+          "fold": "Configuration",
+          "pages": [
+            "models",
+            "config",
+            "environment",
+            "files",
+            "instructions",
+            "profiles"
+          ]
+        },
+        {
+          "fold": "Operations",
+          "pages": [
+            "updates",
+            "security",
+            "gateway",
+            "channels",
+            "rpc",
+            "acp",
+            "operations"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "How it works",
+      "pages": [
+        "organism",
+        "eval",
+        "context"
+      ]
+    },
+    {
+      "name": "Cells",
+      "pages": [
+        "cells"
+      ]
+    },
+    {
+      "name": "Reference",
+      "pages": [
+        "context-reference",
+        "cells-reference",
+        "cell-api"
+      ]
+    }
+  ]
+}

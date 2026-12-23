@@ -20,9 +20,12 @@
 
 <br>
 
-<img alt="Nodecode in a terminal. Asked &quot;you can't read PDFs. teach yourself.&quot;, it defines read-pdf, the layer keeps it, and it reads invoices/0421.pdf: Globex owes $1,240.00, due Oct 24, unpaid." src="resources/assets/readme/read-pdf.gif" width="100%">
+<picture>
+  <source media="(max-width: 699px), (min-width: 768px) and (max-width: 959px)" srcset="resources/assets/readme/read-pdf-phone.gif">
+  <img alt="Nodecode in a terminal. Asked &quot;you can't read PDFs. teach yourself.&quot;, it defines read-pdf, the layer keeps it, and it reads invoices/0421.pdf: Globex owes $1,240.00, due Oct 24, unpaid." src="resources/assets/readme/read-pdf.gif" width="100%">
+</picture>
 
-<p align="center"><sub><i>you can't read PDFs. teach yourself.</i> It defines <code>read-pdf</code>, keeps it, and reads the invoice. A take from the launch trailer: the shell and every evaluation are real, the model's reply is scripted so the take repeats.</sub></p>
+<p align="center"><sub><i>you can't read PDFs. teach yourself.</i> It defines <code>read-pdf</code>, keeps it, and reads the invoice. The shell and every evaluation are real; the model's replies are scripted so the take repeats.</sub></p>
 
 Nodecode is an agent that rewrites itself. It runs as one process in SBCL, a Common Lisp system, and shells attach to it. The model has one tool: it evaluates Lisp in the running program and keeps what it defines.
 
@@ -110,7 +113,7 @@ Like an organism, Nodecode decides what stays in its context and what goes, and 
 
 ## One organism, every client
 
-The gateway is the local server every client attaches to: the terminal, a browser tab (`nodecode web`), your phone (`/link on`), bots in Discord, Telegram and Slack, and programs (`nodecode rpc`). They all talk to the same running Nodecode, so a tool it writes in one is there in all of them.
+The gateway is the local server every client attaches to: the terminal, a browser tab (`nodecode web`), your phone (`/link`), bots in Discord, Telegram and Slack, and programs (`nodecode rpc`). They all talk to the same running Nodecode, so a tool it writes in one is there in all of them.
 
 On Linux and macOS the background gateway is on by default: it keeps Nodecode running with no shell open and starts it at login. `nodecode gateway` shows its state. On Windows, keep `nodecode serve` open in a terminal. See [The gateway](https://nodecode.ai/docs/gateway).
 
@@ -125,6 +128,8 @@ It walks one channel from the bot's token to a connected bot. The token stays in
 ## Fewer tokens, same games won
 
 <picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="resources/assets/readme/bars-mobile-light.svg">
+  <source media="(max-width: 600px)" srcset="resources/assets/readme/bars-mobile-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="resources/assets/readme/bars-light.svg">
   <img alt="Tokens to finish ARC-AGI-3, all 25 public games. Claude Opus 5.5, both scoring 100: Nodecode 181M tokens ($124), Claude Code 393M ($210). GPT-6.1 Sol, both winning all 25 games: Nodecode 58M ($33), Codex CLI 172M ($43)." src="resources/assets/readme/bars-dark.svg" width="100%">
 </picture>
@@ -146,7 +151,7 @@ Turn one on with Space in `/cells`, or `nodecode add nc://NAME`:
 | Cell | What it does |
 | --- | --- |
 | `discord` · `telegram` · `slack` | Talk to Nodecode through a bot |
-| `web` · `link` | Use it in a browser tab with `nodecode web`; open that page from anywhere with `/link on` |
+| `web` · `link` | Use it in a browser tab with `nodecode web`; open that page from anywhere with `/link` |
 | `chrome` | Drive Chrome, with the companion extension |
 | `websearch` | Web search and page fetch, no key needed |
 | `mcp` | Tools from the MCP servers you list in the config |
@@ -160,7 +165,7 @@ Turn one on with Space in `/cells`, or `nodecode add nc://NAME`:
 | `guard` | Refuses risky shell commands before they run |
 | `qa` | Anonymous usage counts, one page a week, sent only if you say so |
 
-More, from Nodecode and the community, are at [nodecode.ai/cells](https://nodecode.ai/cells/browse). To write your own, ask Nodecode, or read the [Cell API](https://nodecode.ai/docs/cell-api) and [src/CELLS.md](src/CELLS.md).
+More, from Nodecode and the community, are at [nodecode.ai/cells](https://nodecode.ai/cells/browse). To write your own, ask Nodecode, or read the [Cell API](https://nodecode.ai/docs/cell-api) and [docs/CELLS.md](docs/CELLS.md).
 
 ## More
 
@@ -209,10 +214,10 @@ In `~/.nodecode/`: the config, your keys, every session, the cells and what the 
 <br>
 
 - Linux x86_64 with glibc 2.34 or newer: Ubuntu 22.04+, Debian 12+, RHEL 9+, Fedora 35+, Arch.
-- macOS 15+ on Apple Silicon, with Homebrew `openssl@3` and `zstd`.
+- macOS 11+ on Apple Silicon and macOS 10.15+ on Intel. No Homebrew needed: the build carries its own OpenSSL 3 and CA certificates.
 - Windows x86_64, with Git for Windows. No background gateway: run `nodecode serve` instead.
 
-No builds yet for arm64 Linux or Intel Macs. See [Current support](https://nodecode.ai/docs/support).
+No builds yet for arm64 Linux. See [Current support](https://nodecode.ai/docs/support).
 
 </details>
 
@@ -221,6 +226,20 @@ No builds yet for arm64 Linux or Intel Macs. See [Current support](https://nodec
 <br>
 
 An installed build updates itself by default; `nodecode update` moves to the latest release now, and `nodecode --version` names the build you run. To uninstall on Linux or macOS, run `nodecode gateway off`, then delete `~/.local/share/nodecode/` and `~/.local/bin/nodecode`. On Windows, delete `%LOCALAPPDATA%\Programs\nodecode\` and its user PATH entry. Delete `~/.nodecode/` only to remove your sessions, keys and definitions too. See [Updates](https://nodecode.ai/docs/updates).
+
+</details>
+
+<details>
+<summary><b>Packages, SDKs and editor plugins</b></summary>
+<br>
+
+- **Docker:** [Docker Hub (`foresightlabs/nodecode`)](https://hub.docker.com/r/foresightlabs/nodecode)
+- **Snapcraft:** [snapcraft.io/nodecode](https://snapcraft.io/nodecode) (`snap install nodecode`)
+- **Arch Linux (AUR):** [`nodecode-bin` on AUR](https://aur.archlinux.org/packages/nodecode-bin) (`yay -S nodecode-bin`)
+- **Vim / Neovim:** [`nodecode.vim` on vim.org](https://www.vim.org/scripts/script.php?script_id=6233) ([GitHub](https://github.com/nodecode-ai/nodecode-vim))
+- **Go SDK:** [`nodecode-go` on pkg.go.dev](https://pkg.go.dev/github.com/nodecode-ai/nodecode-go) ([GitHub](https://github.com/nodecode-ai/nodecode-go))
+- **Java / Kotlin SDK:** [`ai.nodecode:nodecode-java` on Maven Central](https://central.sonatype.com/artifact/ai.nodecode/nodecode-java) ([GitHub](https://github.com/nodecode-ai/nodecode-java))
+- **Community listings:** [CLiki](https://www.cliki.net/Nodecode) and [models.dev](https://models.dev/providers)
 
 </details>
 
@@ -237,7 +256,7 @@ just release     # pull the shipped cells, dump ./nodecode
 ./nodecode
 ```
 
-`just check` runs lint, the line-count ceiling, build and test. A source build doesn't update itself: pull and run `just release` again. To work on Nodecode itself, start with [src/README.md](src/README.md).
+`just check` runs lint, the docs check, build and test. A source build doesn't update itself: pull and run `just release` again. To work on Nodecode itself, start with [docs/README.md](docs/README.md).
 
 </details>
 
@@ -251,4 +270,4 @@ Run `/doctor`: it lists what is missing and prints a fix for each problem. To as
 
 <br>
 
-<sub>MIT; see [LICENSE](LICENSE). [NOTICE](NOTICE) carries the attribution for cl-tuition, which the terminal core builds on. The emblems are drawn in cells from other people's footage: the nautilus from video S2 of Barord et al., PLOS ONE 9(6): e100799, 2014, under CC BY 4.0, and John McCarthy from The Computer Chronicles, 1984, © Stewart Cheifet Productions. Every source is listed on [nodecode.ai/credits](https://nodecode.ai/credits).</sub>
+<sub>MIT; see [LICENSE](LICENSE). [NOTICE](NOTICE) carries the attribution for cl-tuition, which the terminal core builds on. The emblems are drawn in cells from other people's footage: the nautilus from video S2 of Barord et al., PLOS ONE 9(6): e100799, 2014, under CC BY 4.0, and John McCarthy from The Computer Chronicles, 1984, © Stewart Cheifet Productions. Every source is listed on [nodecode.ai/credits](https://nodecode.ai/credits). Also packaged on [Docker Hub](https://hub.docker.com/r/foresightlabs/nodecode), [Snapcraft](https://snapcraft.io/nodecode), [AUR](https://aur.archlinux.org/packages/nodecode-bin) and [vim.org](https://www.vim.org/scripts/script.php?script_id=6233), with official SDKs on [pkg.go.dev](https://pkg.go.dev/github.com/nodecode-ai/nodecode-go) and [Maven Central](https://central.sonatype.com/artifact/ai.nodecode/nodecode-java), listed on [CLiki](https://www.cliki.net/Nodecode) and archived on [Zenodo](https://zenodo.org/records/24610519) (`10.5281/zenodo.24610519`).</sub>

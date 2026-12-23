@@ -1,0 +1,445 @@
+---
+title: Changelog
+summary: "The release each platform runs on the stable channel, how to see your own build, and what changed."
+---
+
+{/* source: tools/release/publish.sh */}
+## Stable today
+
+Linux x86_64, macOS Apple Silicon, macOS Intel and Windows x86_64 run the newest release below. The installer and the updater read it from a pointer at `https://nodecode.ai/dl/`, one for each platform, and the pointer names the build it serves:
+
+```sh
+curl -fsSL https://nodecode.ai/dl/stable-x86_64-linux
+```
+
+```output
+121590a33
+```
+
+The other three are `stable-x86_64-windows`, `stable-arm64-darwin` and `stable-x86_64-darwin`. Every release is also a version on [GitHub's releases page](https://github.com/nodecode-ai/nodecode/releases), with its commits listed.
+
+{/* source: nodecode.asd */}
+## Your build
+
+```sh
+nodecode --version
+```
+
+```output
+nodecode 0.1.17+121590a33
+```
+
+The version comes first and the build label, the commit the release was built from, follows the `+`. An installed build moves to a new release by itself, between turns. `nodecode update` moves it now. See [Updates](updates.mdx).
+
+{/* source: tools/release/publish.sh */}
+## 0.1.23
+
+Linux, macOS (Apple Silicon and Intel) and Windows. Changes since 0.1.22 (`e25449a46`).
+
+- Composer completion lanes and configurable sigils: profiles can remap file completion off `@` via `sigils.json`, cells can register inline composer completion lanes (`/api/gateway/lanes`), and recognised/unresolved lane tokens paint live in the composer without blocking input (#502).
+- Provider and loop-guard accuracy: an endpoint's own listed context window now outranks `models.dev` in both turn budgeting and `/models` while keeping operator overrides on top (#651), and `loop-guard` now reads a model's `models.dev` family before falling back to model-id substrings so renamed models keep their family's guard level (#650).
+- TUI, terminal, and shell reliability: quitting or `SIGHUP` now bypasses a busy worker with bounded teardown joins and blocks on `/dev/tty` instead of 1 ms polling (#664), `sh` replaces UTF-8 lead bytes past `U+10FFFF` with `?` instead of failing with a `TYPE-ERROR` (#641), `!` shell output streams in 4 KB chunks capped at 2,000 characters per line (#582), and the folder walk joins ASCII paths without wide-string copies (#564).
+- Gateway, channels, and cells: timer callbacks reuse a bounded worker pool (#644), supervised-store shells stay attach-only on live/restarting units with jittered reconnects (#645), WebSocket handshake timeouts check deadline identity instead of wall-clock drift (#660), channel setup automatically switches off-by-import `"enabled": false` sections on before starting (#600), completed cell commands can dismiss pickers (#500), cell draft effects enter as pastes (#583), cell status rows clean up with their cell (#580), Google Gemini unsigned first `functionCall` sends `skip_thought_signature_validator` (#528), and `eval` unknown-keyword errors name the callee and accepted keywords (#584).
+- Bundled cells (`bbe46ac69`, plus `619ba15be`): `nodecode-channel-discord` uses pointer-sized words and `size_t` in `dave.lisp` so 32-bit builds compile cleanly (#659, cells#206), `nodecode-goal` ends multi-attempt goals as `failed` instead of `met` when the kept patch fails to apply (cells#202), `nodecode-channel-kit` supervised laps retry on deadline timeouts (#661, cells#207), and `nodecode-chrome` fixes profile refusal and listbox snapshots (cells#204).
+- Older macOS and docs: source builds now work on OS X 10.10 and earlier (`clock_gettime` fallback and `mktemp` templates, #656, #658), and `/docs/cyber` adds Claude Code, Cline, OpenCode, and LiteLLM/UI guides (#642, #653).
+
+{/* source: tools/release/publish.sh */}
+## 0.1.22
+
+Linux, macOS (Apple Silicon and Intel) and Windows. Changes since 0.1.21 (`7f31fef2b`).
+
+- Updated hub cells (such as `nc://claude-code`) now converge live into a running gateway between turns and restart started cells so hooks rebind immediately, schedule a restart when idle if boot state or prior disk drift needs one, refresh behind hub clones during offline `nodecode update`, and follow migrated hub repositories (`nodecode-ai/addons` to `nodecode-ai/cells`) and subfolder moves. Fixes `0.1.18+` users whose gateway kept running older `claude-code` code in memory and hit Anthropic's `Found 5` `cache_control` limit (#636).
+- First-launch setup now surfaces an unresponsive gateway right on the setup sheet instead of hanging on `setting up...`, the footer switches from `setting up...` to `disconnected` once gateway sync fails, and unresponsive-gateway wording in the TUI banner, `nodecode gateway status`, and `/gateway` is tightened and profile-aware (#634, #635).
+- Channel kit and Discord cells (`01ba679`): bot mentions (`@BotName`, `<@id>`) and wake words quoted inside inline code spans or fenced code blocks no longer wake bots or rewrite into live mentions, a bot only joins a Discord thread after opening it, answering in it, or running a command there (and stops when removed), and parallel table renders no longer collide on temp filenames (#629, #630, #631).
+- Docs updates: `/docs/cyber` adds `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576` and `CLAUDE_CODE_AUTO_MODE_SERVER=0` to the Claude Code block so Cyber v1 starts without a model warning or held auto-mode tool call (#637), and `/docs/pricing` reflects Saturday-Sunday weekend pricing (#632) and the 6-declines-per-hour checkout limit (#633).
+
+{/* source: tools/release/publish.sh */}
+## 0.1.21
+
+Linux, macOS (Apple Silicon and Intel) and Windows. Changes since 0.1.20 (`cd3f6f56f`).
+
+- Sign-in to `nodecode.ai` now retries temporary DNS failures (`EAI_AGAIN` / WinHTTP `12007`) inside one monotonic timeout budget, waits out brief outages while you approve in the browser, answers HTTP `502` with plain-English wording instead of a raw Lisp condition under `400`, gives the shell read-timeout headroom over the claim budget, and fits the setup error whole on 80-column terminals (#622, #624, #627).
+- Windows WinHTTP failures below HTTP (name resolution, connection refused/reset, timeouts, and refused TLS handshakes) now map into the transport failure vocabulary so retries and error messages match Linux and macOS (#624).
+- Frozen or unresponsive gateways are now detected and recoverable: `nodecode gateway` reports `on, but not answering` instead of `serving`, WebSocket handshakes in the shell, RPC, ACP, and provider streams are bounded to 10 s instead of stalling on `setting up...`, and `gateway restart`/`off` escalate past a wedged process (#619).
+- Workspace snapshot stores no longer stage a nodecode home or profile directory, sweep orphaned temporary pack files left by interrupted repacks, and `gateway restart` preserves the service unit's working folder (#625).
+- Windows stdio severance now keeps SBCL's standard stream handles intact across descriptor moves, fixing intermittent handle errors during headless restarts and profile switches (#626).
+- Held command exit wakes now stamp their deadline before arming their timer, fixing a race under load where a held wake could miss firing (#618).
+- Source builds on SBCL 2.6.10 and 2.6.11 now compile cleanly across Linux, macOS, and Windows: terminal size reads via `sb-posix:ioctl` (#616), cell name conflicts read via `sb-impl` (#617), and Windows cell layer compile cleanup is guarded (#621).
+- Release archives now publish to Bunny Storage without restarting the web container, and `/docs/install` and `/docs/cyber` add official package manager, SDK, and editor plugin links (#609, #610, #611, #612).
+
+{/* source: tools/release/publish.sh */}
+## 0.1.20
+
+Linux, macOS (Apple Silicon and Intel) and Windows. Changes since 0.1.19 (`c4e35b465`).
+
+- First-launch setup sign-in on a live shell now reads `model.http-port` instead of the undefined `chat-model-http-port` when refreshing `/api/gateway/models` after browser approval, fixing the `EVENT-LOOP` crash that stranded new installs on `"Loading nodecode.ai's models…"` (#607).
+- Stdio severance (`call-with-severed-stdio`) now creates a missing log directory once a controlling terminal is present, so a brand-new home whose shell paints ahead of its organism no longer skips severance and lets stderr backtraces corrupt the TUI (#607).
+- Cell load snapshots now record where each variable was last defined and credit a cell only with variables its own `defvar`/`defparameter` definitions set, preventing unrelated background writes (such as the models catalog probe stamp) from being flagged as cell overrides (#602).
+- Cell board layer notices (`layer` and `layer-slow`) now read every cell record regardless of which subset of folders `describe-cells` prints, so a single-folder report no longer clears another folder's notice (#603).
+- Cyber v1 docs updates: Vercel AI SDK setup snippet, updated account concurrency limit (64 concurrent requests), and `/abliterated` links (#604, #605, #606).
+
+{/* source: tools/release/publish.sh */}
+## 0.1.19
+
+Linux, macOS (Apple Silicon and Intel) and Windows. Changes since 0.1.18 (`76c40b3e2`).
+
+- macOS releases (Apple Silicon and Intel) are now self-contained and require no Homebrew: each tarball carries OpenSSL 3.5.9 (`lib/libssl.3.dylib`, `lib/libcrypto.3.dylib`, `lib/OPENSSL-LICENSE.txt`) and Mozilla CA roots (`lib/cert.pem`), and the macOS SBCL runtime no longer links `libzstd`. Fixes fresh Intel Mac installs where Homebrew's installer refuses non-Apple Silicon processors (#595).
+- `install.sh` now detects Apple Silicon Macs running under Rosetta (`sysctl.proc_translated=1`) and installs the native `arm64` build automatically (#596).
+- Apple Silicon builds now target macOS 11 (Big Sur) and newer instead of macOS 15 (Sequoia), covering every Apple Silicon Mac out of the box (#596).
+- macOS CI and release verification now runs `install.sh` end-to-end inside a Homebrew-hidden `sandbox-exec` clean room, verifying `--version`, SQLite read/write, and HTTPS with the carried OpenSSL and CA roots (#595, #596).
+- Organism timers (nursery restore, forced/idle GC, cache warming, exit-wake hold, and shell command timeouts) now run on a dedicated condition-variable scheduler thread instead of `SIGALRM`, fixing intermittent macOS `libmalloc` crashes (`Memory fault at 0x307`) and Linux glibc deadlocks when a timer interrupted OpenSSL or SQLite (#598).
+
+{/* source: tools/release/publish.sh */}
+## 0.1.18
+
+Linux, macOS (Apple Silicon and Intel) and Windows. Changes since 0.1.17 (`121590a33`).
+
+- macOS Intel (`x86_64-darwin`, macOS 10.15 Catalina and later) now ships as a full release platform beside Apple Silicon, Linux and Windows. `install.sh` picks Intel automatically, checks for Homebrew `openssl@3` and `zstd` under `/usr/local`, and older system SQLite (`3.28+`) falls back cleanly where `INSERT ... RETURNING` is unavailable.
+- A round with two or more overlapping independent tool calls (such as parallel `eval` snippets) now runs them concurrently across worker threads while keeping preflight, workspace diffs, cancellation and result order deterministic.
+- Anthropic prompt caching now stays hot across turn boundaries (even after earlier turns shed images or signed thinking) and adds the `anthropic_cache` config section (`static_ttl`, `conversation_ttl`, `room_ttl`: `5m` or `1h`).
+- Long turns automatically thin settled bulky tool results past `context.soft_ceiling_tokens` (default `160000`, `0` turns it off) toward `context.soft_floor_ratio` (default `0.6`), keeping the newest live rounds intact instead of growing unchecked until hard eviction.
+- Context-window token estimates calibrate across the whole prompt (clamped and blended so an outlier round never locks a lane), default `eval` yield increases from `10s` to `30s` (`240s` for polls), and cache-warming refreshes and failures log visibly instead of disarming silently.
+- Faster cold boot, generation manifests, JSON decoding and gateway model listing, with settled-stamp disk caches, 64 MiB boot nursery tuning and zero-alloc JSONC passes.
+- Stops `session_state_events` database bloat with historyless working-state writes (`:history nil`), incremental page reclamation (`auto_vacuum = incremental` + bounded vacuum and WAL checkpoint), and skipping no-op workspace captures.
+- `eval-await` now accepts a list of eval IDs (`eval-await-all` / `eval-await-any`), `eval-wait-until` polls a shell command server-side without burning model rounds, and background evals finishing together coalesce into one wake turn.
+- When failover moves a round to another model, the shell keeps showing which model took the turn, and chat-room cards show both failover moves and when earlier turns left context.
+- File verbs and `~/` paths treat `[`, `*` and `?` as literal filename characters instead of Lisp wildcards, and bare `~` resolves to the home directory.
+- A round waits out a lost network path to a host that already answered instead of failing at once.
+- On Windows, two serves starting together serialize shared cell-cache loads so no layer file is lost, headless serves restart by starting their successor, and image dumps retire the Win32 timer thread cleanly.
+- A serve's folder load holds its systemd unit's start open until ready, the floor's hand-on trims to the newest generations, only the store's holder mints the operator token, cell-drift separates struct names and `:hook` clauses from floor evals, and the update feed's TLS socket verifies its host regardless of `cl+ssl` defaults.
+- The obsolete `just loc` line-count ceiling leaves `just check`, and pricing docs reflect no per-account top-up cap.
+- The stock cells move to cells `b8c5dcc`:
+  - cron: adds `(cron:list)` beside `(cron:jobs)` and splits job definitions from runtime tick state, writing without history to avoid event-log bloat.
+  - channel kit: bare `@mention` messages reach their lane cleanly (`[a mention with no words]`), cards keep showing failover models and context trims, and lane hand-off stores start times without history bloat.
+  - claude-code: cache-warming refreshes replay the round's accepted request directly without spawning a fresh CLI process.
+  - context: edits context at mid-turn checkpoints while work remains rather than rewriting the cache right as a turn ends.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.17
+
+Linux, macOS and Windows. Changes since 0.1.16 (`beee92a7e`).
+
+- `nodecode acp` runs Nodecode as the agent of any Agent Client Protocol client, such as Zed or JetBrains. Each editor session is a gateway session the shell, the web page and the channels see too, and a link lost when the gateway stops attaches again to the next one.
+- In the shell, `!` before a command runs it on the machine the shell runs on, in the folder the shell started in, with its output shown as it comes. Enter once it has ended puts the command, its output and a nonzero exit status into the draft. The gateway never sees it.
+- An error from the selected provider that no retry cures (401, 402, 403 or 404) walks the failover chain instead of ending the turn.
+- A provider stream whose tail breaks after the answer is complete keeps the answer instead of ending the turn raw.
+- A fault inside Nodecode fails its turn in plain words and keeps the stack it struck on.
+- The first-run walk's last page takes the task it asks for: typing there lands in the composer.
+- The edit tool matches and writes a file whose lines end in CRLF in CRLF.
+- `help.hot_budget` caps the characters of the manual's topic lines every request carries; its default changes nothing. `index.hot_budget` takes values down to 120.
+- A cell can keep a line in every open shell, between the composer and the footer: `(nle:status-row TEXT :key KEY)`. A row can stand for one session and offer a draft or a slash line on Tab.
+- A shell quits at once: closing its link to the gateway no longer waits out a 2-second bound or prints "compilation unit aborted", and a terminal that hangs up ends its shell.
+- A session whose tools left a very large workspace diff reopens: a diff is bounded where it is made and again when an older one is read.
+- An evaluation interrupted or a turn stopped mid-wait takes the child processes it waited on down with it.
+- A home whose default model is a cell's provider, such as `claude-code`, says its boot note instead of logging that it does not know the provider.
+- In a home made by `profile create`, which shares its source's secrets, a secret pasted while setting up a channel is named for that home, so a second bot no longer replaces the first one's token.
+- A sticky profile loads again; it failed with `The function TRIMMED is undefined`.
+- A cell file rewritten with an older date runs its new code: peripheral caches follow the folder's contents, not file dates.
+- Restarting a channel by name restarts the channel kit it runs in; it used to restart nothing and answer as if it had.
+- A gateway whose serving work is stuck stops its systemd watchdog heartbeats, so systemd restarts it, and an idle gateway stops at once on SIGTERM instead of ending its unit failed.
+- On Windows, a joined thread leaves no handle open.
+- The manual says nodecode.ai serves `/v1/messages` and `/v1/responses`, and the docs say its WebSocket API takes free keys.
+- The stock cells move to cells `37366ad`:
+  - cron: a job whose fires keep failing pauses itself and tells the session that scheduled it once, and each fire sends its own prompt alone.
+  - channel kit: a line that meets a turn just started steers it, the answer replies to the line that steered it, a lane woken after it was let go is told where it is, a board post needs no turn in its thread, and a late part of an ended turn never takes the running card.
+  - discord: a video is sent as a file, never as a voice recording.
+  - mcp: a server stands idle on the catalog it kept until a call needs it, and its initialize instructions reach the model in `(help :mcp)`.
+  - experience: a reflection spends under a budget, and every recap says what became of it.
+  - A printed channel adapter, provider session or tool client never shows its secret.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.16
+
+Linux, macOS and Windows. Changes since 0.1.15 (`572814a28`).
+
+- The Windows installer works on Windows 10 again: its `tar.exe` cannot unpack zstd, so the installer takes the zip there instead of stopping at `Can't initialize filter; unable to run program "zstd -d -qq"`. A Windows 10 install on an earlier release updates with the installer it carries, so it runs `irm https://nodecode.ai/install.ps1 | iex` once instead.
+- Rounds to nodecode.ai's own models ride a WebSocket by default, sending only the new messages after the first, and fall back to HTTP when the socket is refused or fails. `NODECODE_WEBSOCKET=0` turns it off. On Windows the TLS connection trusts the system's certificate store.
+- A cell's keep-running no longer turns a gateway on for a home nodecode does not name, such as a test's scratch home.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.15
+
+Linux, macOS and Windows. Changes since 0.1.14 (`cef1be5a3`).
+
+Windows ships again, signed: `nodecode.exe` and `nodecode-launcher.exe` carry a Foresight Labs signature with a Microsoft timestamp, so Windows installs and updates move from 0.1.13 to this release and take 0.1.14's changes with it.
+
+- A session that waits keeps its prompt cache warm: before the provider's cache runs out, a warmer refreshes the cached prompt while that costs less than writing it again on the next turn. `cache_warming.mode` is `idle`, `streaming` or `off`.
+- `/usage` counts the spend of side calls apart from the turns' own rounds.
+- Building a cell takes about a third of the tokens it did, and `restart-cells` names the commands a cell registered.
+- The manual index is shorter, so every first prompt is about 200 tokens smaller.
+- `/models` shows nodecode.ai's own models in the theme's green, the selected row reads on them, and their provider is named Nodecode.
+- `nodecode add nc://NAME` moves a hub cell installed at an older pin on to the hub's newer one, instead of saying it is already installed.
+- A hub index that cannot be read is said so, not reported as a cell the hub lacks.
+- A gateway launched with `--provider` or `--model` naming a cell's provider, such as `claude-code`, waits for that cell to start instead of refusing it or running the default model.
+- On a Claude Code login, a thinking setting resent the way the model asks no longer reads as a failed retry under the turn.
+- A channel call still running keeps its typing indicator past the silence cap, for up to an hour.
+- A route that writes the shared config no longer answers a save that worked with `shared_config_error`.
+- `/models` Test no longer breaks the next request on the same connection to the gateway.
+- `nodecode gateway run` waits for a store a shell holds before it boots, and a second gateway that loses the start to the first boots nothing and says only that.
+- A layer folder named `nodecode` loads after the cells it advises.
+- On Apple Silicon, loading compiled code no longer kills the process with "misuse of mprotect() on dynamic space".
+- A system library the machine lacks is one line at start, not a backtrace.
+- `nodecode update` in a build run from its unpacked tarball says it stays that build. The tarball's README names the installer it carries, how a build updates and the glibc 2.34 it needs.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.14
+
+Linux and macOS. Changes since 0.1.13 (`98dd6dc80`).
+
+Windows is held back until Windows builds are signed: this release ships no Windows build, so Windows installs and updates stay on 0.1.13 (`98dd6dc80`).
+
+- `/models` lists Anthropic's models from Anthropic's own Models API, so a model it ships today is offered before any catalog carries it.
+- `/models` finds a running Ollama with no config entry and lists its models under Local.
+- A provider's `models[]` entry can declare its effort ladder with `reasoning_options`, for a gateway that refuses a thinking budget.
+- Web search can use DeepSeek's own search, with a DeepSeek key.
+- `@` finds workspace files by fuzzy match, and offers files written during the session.
+- The draft marks text with Shift and the arrows, Home or End (Ctrl for words), or a drag. Typing or pasting replaces the mark, and it copies.
+- A drag over your own prompt selects and copies it. A click still opens the session tree.
+- Effort `auto`, offered when a decider is pinned, lets the decider pick each turn's effort from the model's levels. A decider that does not answer leaves the turn on the default effort, and `/status` says why.
+- The footer shows the effort a turn really sends, such as `(auto: high)` or the level a `:round` hook set, and a skipped hook as `1 hook skipped`. The `:round` hook is handed `:turn-id`.
+- A cell's own tool reads as what it did, such as `Spotify search: album 'Discovery Daft Punk'`, not its bare name, and a run of them counts tool calls, not commands.
+- An acp call reads as its command, not `acp`, and a shell command no family names reads as its own line. An opened card whose title already names the call shows no raw arguments under it.
+- A written file holding a Rust closure such as `spawn(|| 1)` no longer freezes the screen.
+- After a model or effort change, the footer no longer stays on `setting up…`.
+- A model that ends its turn silently while its own background command still runs ends the turn waiting on that command, and the command's result starts the next turn. Before, it was asked again five times and the turn failed.
+- A `general.default_model` that names a cell's model, such as `acp/claude-code`, is no longer refused at boot. A session whose pin was refused stops before any request and says why, instead of sending the image's own model and failing with a 400.
+- A provider picked without a model no longer runs the previous provider's model.
+- After Esc then P, ], _, [ or O, the input reads the keys that follow instead of freezing.
+- A hub cell that needs ironclad (nodecode-vault, airlock, clack, github-app, podcast, protonmail) installs on any machine, not only the build host.
+- A gateway that took a release live keeps updating after another home's install prunes that release, and a failed update says so.
+- Running the installer again restarts only the gateways this install runs, each in its own home, config root and folder.
+- When an image runs another build than the install's current one, the model is told both, so a true update notice no longer reads as a forgery.
+- On Apple Silicon, stopping a thread no longer leaves malloc's lock held, which later killed the process.
+- `@` completion no longer drops a lookup on a slow machine.
+- An account with no plan or credit to meter reads Unlimited ∞ in the footer, `/usage` and at sign-in.
+- A kept variable holding a process, thread, socket or open stream keeps its name alone, so a boot no longer starts that process again.
+- A snippet can no longer delete or rename a package nodecode runs on. That took down every session until a restart.
+- A home with many generations boots faster: the boot line reads the newest one first.
+- `config-set` and `config-get` refuse a dotted name such as `"goal.check_seconds"`, which nothing reads. `/doctor` and the cell start name such a member and the nesting it meant.
+- `restart-cells` takes the name `/cells` shows and says when a cell is off. A bare `restart-cells` starts no cell `/cells` turned off.
+- A channel card whose picture Discord refuses to upload still updates its words.
+- `nck:answer-file` refuses a file too large for the answer, so the turn can post it on its own.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.13
+
+Linux, macOS and Windows. Changes since 0.1.12 (`e105154bc`).
+
+- On a Mac whose Homebrew `openssl` has moved to 4.x, sign-in, the provider list and updates work again: nodecode opens OpenSSL 3 by `openssl@3`'s own path, and reads a certificate through the name OpenSSL 4 kept. A Mac on 0.1.11 or 0.1.12 that met this cannot update itself, because its HTTPS fails: run the installer again, and it asks for `brew install openssl@3` when that is missing.
+- `nodecode logout` and `/logout` also sign the machine out on nodecode.ai, so its key stops working.
+- The footer shows nodecode.ai credit only while a session runs on nodecode.ai. `/account` and `/usage` still show it on any provider.
+- A variable kept from a call keeps the value the call gave, so a later shell or boot no longer runs the call again: a kept post is posted once.
+- An answer no message asked for no longer leaves an empty user message behind, which strict providers such as Kimi refused.
+- A gateway restart keeps the jobs a tool shell left running.
+- A picture in Konsole stays in its band.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.12
+
+Linux, macOS and Windows. Changes since 0.1.11 (`50d5d867c`).
+
+- `/logout` signs out every shell open on this home, not only the one you typed it in: each one drops its credit line and clears onto a fresh session. `nodecode logout` in a terminal goes through the running gateway and does the same.
+- A shell starts the gateway on the release installed last, so a shell still open on an older build no longer brings back an older gateway. A shell that meets an older gateway without `/logout` signs out by itself and says why.
+- Sign-in is for API credit alone while no plan is sold: `/login` and `nodecode login` offer no Subscription choice, and an account without a plan shows no plan line.
+- A sign-in in one shell updates the credit line in every shell.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.11
+
+Linux, macOS and Windows. Changes since 0.1.10 (`1452d5350`).
+
+- Cyber v1 for free: top up $2 once, run `nodecode login` and press Allow with a free key. The CLI saves two keys, so `/models` lists Cyber v1 twice: `nodecode-free/nodecode-cyber-v1` marked FREE (no cost, 256K context), then `nodecode/nodecode-cyber-v1`, which draws on your plan or credit and says which. See [Free key](models.mdx#free-key).
+- The footer shows Free key · Cyber v1 while a session runs on the free key, and your plan or credit otherwise. `/usage` and `nodecode login` list both keys. `nodecode logout` forgets both.
+- A live upgrade no longer stops when a release exports a name that a package using it already holds but that names nothing.
+- Windows: a shell no longer waits forever on "advertises no gateway endpoint" when the gateway could not publish its port while shells were reading it.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.10
+
+Linux, macOS and Windows. Changes since 0.1.9 (`8c8dfdc47`).
+
+- Cyber v1 is `nodecode-cyber-v1` and holds a 1M-token context. Decide v1 and Image v1 are `nodecode-decide-v1` and `nodecode-image-v1`. The old `foresight-*` ids still answer.
+- `/logout` and `nodecode logout` sign this machine out of nodecode.ai.
+- A chat request to Mistral no longer carries `reasoning_content`, which Mistral refused with a 422 (`Extra inputs are not permitted`).
+- A streamed reply that sends thinking and text in one chunk keeps its first words instead of dropping them.
+- `keybinds.json` binds a key chord to a slash command, and the `/` menu shows the chord beside it.
+- A cell command can put text on the clipboard or in the message box, read what you are typing, and open a link in a new browser tab. A cell's list dialog can have heading rows.
+- A submitted turn can name the only tools it may call (`:tools`).
+- `/models` refuses a model id its provider's list does not offer.
+- The settings sheet calls `budget_calls` "Tool call budget".
+- Turning a cell off parks a link to your own folder instead of deleting it, and one build's cleanup no longer deletes the cell cache another build is using.
+- Windows: stopping a command stops everything it started, a command is found the way the shell finds it (`PATHEXT`), a path under your home shows as `~`, the Files view shows every file with its right time, and errors name paths the way Windows writes them.
+- A release moves the nightly channel too, so nightly is never behind stable.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.9
+
+Linux, macOS and Windows. Changes since 0.1.8 (`c27e63333`).
+
+- `/snapshot` takes this organism's memory whole, under a dated name, and runs on from it. `/snapshots` lists them and switches to one in place.
+- `nodecode resume` picks a session to open, and `nodecode -c` continues the newest one in this folder.
+- `/logout`, and `nodecode logout` on the command line, sign this machine out of nodecode.ai.
+- `/setup` and `/models` offer the nodecode.ai sign-in again. Cyber v1 lists 128K of context and its per-token price, and an account with no plan is pointed to API credit top-ups.
+- `/import` links a skill where it lives instead of copying it.
+- An empty message box is the blinking cursor alone, with no status or tip lines.
+- A picture draws as sixel, octants, sextants or half blocks where the terminal speaks no kitty graphics, and stands under the call that looked at it.
+- `@` completes paths outside the workspace: `~/`, `../` and `/`.
+- A copy puts a wrapped line back together. The `/` menu opens under the text you typed, and a bare `/login` opens its choice again.
+- Windows: Shift+Enter inserts a newline, environment values outside ASCII work, `sh` and git start Git's own programs, a child inherits only its standard handles, `/backup` works, and a boot is faster.
+- `nodecode add`, `update`, `web` and `rollback` find the running organism again.
+- A Claude thinking block is never replayed to another provider.
+- SQLite 3.54 keeps the store's fast query plan.
+- Stopping or restarting the gateway from inside a session it serves is refused instead of cutting that session off.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.8
+
+Linux, macOS and Windows. Changes since 0.1.7 (`2629050e1`).
+
+- Anthropic: a session whose history holds a tool result twice, or one that landed after a later message, no longer fails every turn with a 400. A repaired call id never reuses one already stored.
+- A stream that stops sending content is cut after three idle timeouts, however many keep-alives still arrive, and an attempt that sends no content at all is cut after fifteen. Either goes to the next attempt or the backup model.
+- A model that loops is cut and run again, never taken as its answer.
+- A full `/tmp` no longer fails every turn, and a write that fails names its file.
+- An image past 2000 px a side, or past a provider's 5 MiB, is shrunk to fit before it is sent. A JPEG shrinks through ImageMagick, ffmpeg or sips when the machine has one, and otherwise goes as it is when the provider takes it whole.
+- The settings sheet, the cells sheet and `/generations` keep one layout at every width: a narrow window gets a slimmer rail beside the pane. `/tree` no longer marks cron fires, re-asks or steers, and the home mark's Konami code is gone.
+- A turn can ask you a question at the web page or the desktop app and wait for your pick.
+- The web page has a Board of tasks: To do, Running, Needs you and Done. Ctrl+K opens a command palette and Ctrl+P quick open. Settings > Shortcuts rebinds any key.
+- The Files view edits and saves a text file, in syntax colours, and asks first over a file changed on disk. The message box records voice.
+- A session's page steers or stops its helpers, one by one or all at once. A helper you steer answers with what the steer asked.
+- The guard asks Allow once or Deny before it refuses a call, and the page draws the question.
+- MCP: a remote server signs in with OAuth. The MCP tab is one line a server, its tools folded out, with a find across them.
+- MCP: a server whose command signs in on its own, such as `npx mcp-remote URL`, fails in seconds and names the sign-in instead of waiting out its deadline. `(mcp:login NAME ADDRESS)` hands it a browser's landing address from another machine.
+- The cron cell wakes a session on its own when something outside changes, such as a red CI run or an answer waiting.
+- `/cells new`, or New cell in the Cells tab, makes a cell by talking.
+- `nodecode gateway setup` opens the shell on a step-by-step setup sheet. Discord sets up from the bot token alone, and `/channels` picks its channels, people and roles.
+- `nodecode --model M -- PROMPT` opens a fresh shell on that model with a first prompt; `--prompt-file FILE`, `@FILE` and piped stdin give it the prompt too. `nodecode web --print` prints the page's link and opens nothing.
+- Ctrl+Y selects transcript text from the keyboard. Behind tmux or screen the pane keeps its title, and the cursor no longer flickers while the screen paints. A long session opens faster.
+- `edit` and `write-file` keep a file's mode. A backgrounded or stopped `(sh ...)` answers what its command wrote, and a command's output that is not UTF-8 reads as `?` instead of failing. An eval runs on its turn's model.
+- `nodecode add` says what it waits on, and names it when it gives up.
+- A profile made from your settings carries the cells the hub installed and the folder a pinned provider needs. A models.dev address with a `${NAME}` blank asks for the value.
+- An update moves a definition that moved to another file, and an install removes the older releases nothing uses.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.7
+
+Linux, macOS and Windows, 2026-11-01, build `2629050e1`.
+
+- Every folder from the session's up to `/` gives its `AGENTS.md` (or `CLAUDE.md`, `.cursorrules`), not only the nearest one inside the repository. The farthest rides first, so a monorepo's root rules reach a package and the nearest rules have the last word.
+- The shell follows the terminal between light and dark. On Termux the mouse wheel scrolls the transcript.
+- A release taken live starts the channels again once no turn runs.
+- A run shows its newest edit's diffs, not every edit's.
+- A boot still on its way says what it waits on.
+- Anthropic: a model that refuses thinking off is asked again, not failed.
+- Claude Code: no API-key prompt while its cell starts, and a cold launch starts the cells at once.
+- A vulnerability is reported privately, through a GitHub security advisory.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.6
+
+Linux, macOS and Windows, 2026-10-31, build `30b22b096`.
+
+- A running 0.1.5 takes this release live, and no organism stays behind on the build before: one gateway serves a home.
+- A new session's first request no longer waits for a walk of its folder. `/tmp` and system folders are never taken as a workspace.
+- A write whose rollback fails no longer closes the store.
+- An answer that holds a tool call no longer names its session.
+- A call that kept a file is one teal line, its file named from home. A call line too wide for its row keeps its status. Every dialog's footer shows its keys as keycaps.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.5
+
+Linux, macOS and Windows, 2026-10-30, build `73e2e99e9`.
+
+- Anthropic: thinking off is sent in each model's own spelling, so Sonnet 5.5 and Opus 5.5 no longer answer 400. Replayed thinking stays bound to the turn it came from.
+- An eval form can carry a file's body as raw text (`#>TAG`), with no escaping. `sh` takes a `:timeout`.
+- A settled run shows the diffs its workspace snapshots took. A `write-file` receipt says when the text ends without a newline.
+- Each shell writes which session it is on to `$XDG_RUNTIME_DIR/nodecode/shells/PID.json`.
+- Windows: the PATH names a launcher folder, so a window opened before an update runs the new release. A window whose PATH predates the update is told why it still runs the old one.
+- `nodecode rpc` makes a home that was never made, instead of failing.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.4
+
+Linux, macOS and Windows, 2026-10-29, build `d99362e73`.
+
+- One failed request no longer leaves the rest of a turn blind to images.
+- `sh` runs bash.
+- A snippet with an escape the reader would drop is refused, not run with the escape gone.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.3
+
+Linux, macOS and Windows, 2026-10-28, build `7a035bfaf`.
+
+- Windows: the installer unblocks only files that carry the Mark of the Web.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.2
+
+Linux, macOS and Windows, 2026-10-28, build `e1d7ffd14`.
+
+- Releases build on Nodecode's own machines and publish from a version tag.
+- Windows: pasting an image attaches it.
+- A tool call a provider streams without an id gets one, and calls already stored without one are paired again.
+- The footer's model name is green for Nodecode's own endpoint or a local one, red where anyone else reads the prompt. `/privacy` is five lines.
+- Copying by drag says what took the text, and scrolls past the edge of the view.
+
+{/* source: tools/release/publish.sh */}
+## 0.1.1
+
+Linux, macOS and Windows, 2026-10-27, build `6d58aa70b`. From this release on, every publish is a numbered version on GitHub's releases page.
+
+- The footer says who can read a prompt sent to the chosen model, and `/privacy` lists what the check found.
+- A cell from the hub is fetched when you pick it, never at launch, as one archive from the edge. An install reads the index once and cannot hang.
+- A call's forks line up under it in the transcript.
+- A session follows its folder when the folder moves.
+- A connected provider keeps the name of the folder that serves it.
+- `config.jsonc` is yours alone: no tool reads a credential out of it.
+- A failover model is timed from its own request, not the first one's.
+- `/usage` answers any range in under half a second.
+- `nodecode rpc`: a fresh session's `start_turn` names the model it runs on.
+
+{/* source: tools/release/publish.sh */}
+## 9608b582e
+
+Linux, macOS and Windows, 2026-10-22. Changes since `5d5868b3f`, across the releases `16fe8d3ea`, `0a3bd0b25`, `e9e976491`, `3eefcdb3a`, `ce5d03395`, `2af1ec8b5`, `6903f0459` and `797e402c9`. macOS gets every change since `dc14c36f5` with it, add-ons becoming cells among them.
+
+- `nodecode login` signs this machine in to your nodecode.ai account in a browser, for a subscription or API credits. `/login` does the same in the shell. The footer shows the account's meter, and `/usage` leads with it. `nodecode machine link` links a machine with a code from its Machines page.
+- Installs come from `https://nodecode.ai/dl`. Linux runs on glibc 2.34 and newer again: Ubuntu 22.04, Debian 12. Installing a release already laid out downloads nothing. Two installs into one home take turns.
+- Windows: the download shows its progress, and `nodecode` runs in the window it was installed from. Only the release in use and the one before it are kept.
+- Setup says what it finds in its own dialog, never the chat, and ends on a last page: `Start`, or `Change provider or key` and `Start anyway` over a caveat, and `Details` when an import ran. A caveat skipped stays in the footer as `1 setup issue`.
+- `/models` has a fourth tab, Backup: the models a failing turn moves on to, in order, with `Test backups` and the triggers. `/models backups` opens it. A model that is slow to send its first token is left for its backup after `failover.first_token_seconds`, 60 unless set. A chain that runs out names every model it tried, each with what its provider said.
+- `/import OWNER/REPO` takes a repository's skills and MCP servers, pinned at a commit. `/import --sources` lists them and `/import --remove LABEL` takes one out. Claude Code's subagent transcripts no longer import as conversations.
+- Updates only move forward, and only between turns. A rollback puts back your own side and holds nothing; `nodecode update VERSION` holds a home at a release until a bare `nodecode update`.
+- The web page's Control is now Settings. The footer's Gateway link opens the page on Sessions, and a session's row says what it waits on you for.
+- Every menu's buttons answer the mouse. The home screen shows the mark, the version and a tip.
+- The model can split an ask into up to four forks of its session that run at once.
+- Slack ships beside Discord and Telegram. The goal cell ships: `/goal CONDITION` keeps a session taking turns until a check passes, a command that exits 0 or a judge that says it is met. The cyber-security cell ships: the latest breaches with the fix for each, and a check of a server or website.
+- In a chat room, `/generations` answers with one card instead of its whole listing.
+
+{/* source: tools/release/publish.sh */}
+## 5d5868b3f
+
+Linux and Windows, 2026-10-16. Changes since `8490b4803`.
+
+- The background gateway is on by default. The first boot of `~/.nodecode/` or a named profile runs it as a user service, up at every login. `/settings` > System > Gateway, or `nodecode gateway off`, turns it off.
+- `nodecode generations` lists the sealed generations. `nodecode rollback N` and `/generations` restore one. `--pristine` runs generation 0: the binary alone, no folder loaded.
+- `nodecode rpc` drives this home's organism from a program: JSON lines in and out. `nodecode login` links this machine to your nodecode.ai account.
+- `/settings` puts every setting on one sheet. Typing searches every setting. Latest changes lists what the release changed.
+- `/status` is a read-only overview of the serving organism.
+- `/models` shows or changes the main and auxiliary models, on two tabs, and connects a new provider. `/model-aux` and `/connect` are gone.
+
+{/* source: tools/release/publish.sh */}
+## 8490b4803
+
+Linux and Windows, 2026-10-06. Changes since `dc14c36f5`.
+
+- Add-ons are now cells. `~/.nodecode/addons/` is `~/.nodecode/cells/`, and `/addons` is `/cells`. This build does not read an `addons/` folder an earlier release left.
+- The shell starts the organism as its own `nodecode serve` process. Keys, the screen and Esc stay quick while an eval keeps it busy, and Esc says `stopping…` at once.
+- A relaunch after a quit, or after `pkill nodecode`, connects in under a second.
+- A `/think` pick is the effort every new session starts at, as a `/models` pick is its model. A session's own pick outranks it.
+- On the `openai-responses` dialect, every reasoning item of an answer is kept and sent back in order, not only the last.
+- A boot hands the layer files it could not load to the model, in a session named `layer`. An update removes installed cells the new build no longer ships.
+- Windows: `nodecode` runs in an elevated shell after an update.
+- Telegram: answers render as Markdown. A turn's card is a rich message, its steps a checklist, with Stop and Details inside it.
+
+Earlier releases are not listed.

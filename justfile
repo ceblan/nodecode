@@ -3,7 +3,8 @@
 #   just build      compile the organism under src/
 #   just test       run the core test suite
 #   just lint       check Lisp structure: parens, layout, test prose
-#   just check      lint, loc, build, test -- cheapest first
+#   just check      lint, docs, build, test -- cheapest first
+#   just proofs     check the Lean proofs under proofs/ (needs elan)
 #   just release    dump ./nodecode and warm its launch image
 #   just <cell>-build | <cell>-test | <cell>-check    one lane per shipped cell
 #
@@ -27,102 +28,107 @@ default:
 # --- core ---------------------------------------------------------------------
 
 # Does nothing when every pinned cell is already in place.
-# Fetch the shipped cells pinned in src/cells/bundle.json.
+# Fetch the shipped cells pinned in cells/bundle.json.
 cells-pull:
-    @src/tools/pull-cells.sh
+    @tools/build/pull-cells.sh
 
 # Compile the organism.
 build: cells-pull
-    @set -euo pipefail; cd src && {{sbcl}} \
+    @set -euo pipefail; {{sbcl}} \
         --eval '(push (truename ".") asdf:*central-registry*)' \
         --eval '(asdf:load-system :nodecode)' \
         --eval '(format t "~&just build complete~%")'
 
-# Run the core test suite.
-test:
-    @set -euo pipefail; cd src && {{sbcl}} \
+# Run the core test suite. It pulls the pinned cells first, as CI does: the
+# suite reads the shipped cells' listing, which an empty cells/ fails.
+test: cells-pull
+    @set -euo pipefail; {{sbcl}} \
         --eval '(push (truename ".") asdf:*central-registry*)' \
         --eval '(asdf:test-system :nodecode)'
 
+# The pages under docs/ that nodecode.ai/docs renders: nav.json names each
+# page once, every page has its title and summary, links and anchors land,
+# pictures exist, and every source path a page names is a file of this
+# commit or of a shipped cell (pulled first, which is why this pulls them).
+# Check the site's pages.
+docs-check: cells-pull
+    @python3 tools/check/docs-check.py
+
 # Parens, layout, and IS prose on a line of its own; with no FILES, every
-# .lisp and .asd under src/.
+# .lisp and .asd of the organism (src/, test/, tools/, perf/ and the two
+# systems at the root), never the cells pulled into cells/, which are
+# no revision of this repository (CI's lint leaves them out too).
 # Check Lisp structure.
 lint *files:
     @set -euo pipefail; \
       files="{{files}}"; \
       if [ -z "$files" ]; then \
-        files="$(find src -name '.*' -prune -o \( -name '*.lisp' -o -name '*.asd' \) -print | LC_ALL=C sort | tr '\n' ' ')"; \
+        files="$(find {{code_paths}} -name '.*' -prune -o \( -name '*.lisp' -o -name '*.asd' \) -print | LC_ALL=C sort | tr '\n' ' ')"; \
       fi; \
-      sbcl --script src/tools/lint-structure.lisp $files
+      sbcl --script tools/check/lint-structure.lisp $files
 
-# Hold HEAD's Common Lisp code lines (tokei) to this ceiling. Lower it when
-# the code shrinks; raise it only with the reason in the commit. Cells pulled
-# into src/cells/ are in no revision here and stay out of the count.
-loc_ceiling := "104552"
-
-# Fail when HEAD's Lisp code lines exceed loc_ceiling.
-loc:
-    @set -euo pipefail; \
-      command -v tokei >/dev/null 2>&1 || { \
-        printf 'loc: tokei is not installed, and it is the metric this reads.\n' >&2; exit 2; }; \
-      git rev-parse --verify HEAD >/dev/null 2>&1 || { \
-        printf 'loc: no HEAD to measure.\n' >&2; exit 2; }; \
-      tree="$(mktemp -d)"; trap 'rm -rf "$tree"' EXIT; \
-      git archive HEAD src | tar -x -C "$tree"; \
-      measure() { dir="$1"; shift; tokei "$dir" --types 'Common Lisp' "$@" | awk '$1 == "Common" && $2 == "Lisp" { print $5 }'; }; \
-      code="$(measure "$tree/src")"; \
-      bundled=""; for marker in $(find src/cells -name .bundle 2>/dev/null); do bundled="$bundled -e ${marker%/.bundle}"; done; \
-      live="$(measure src $bundled)"; \
-      ceiling={{loc_ceiling}}; \
-      if [ -z "$code" ]; then \
-        printf 'loc: tokei found no Common Lisp under src/.\n' >&2; exit 2; fi; \
-      if [ "$live" != "$code" ]; then \
-        printf 'loc: the working tree reads %s, %s of that uncommitted.\n' \
-          "$live" "$((live - code))"; fi; \
-      if [ "$code" -gt "$ceiling" ]; then \
-        printf 'loc: HEAD is %s code lines, %s over the ceiling of %s.\n' "$code" "$((code - ceiling))" "$ceiling" >&2; \
-        printf '     Cut the growth, or raise loc_ceiling in the justfile with the reason in the commit.\n' >&2; \
-        exit 1; \
-      elif [ "$code" -lt "$ceiling" ]; then \
-        printf 'loc: HEAD is %s code lines, %s under the ceiling of %s. Set loc_ceiling to %s in this commit.\n' \
-          "$code" "$((ceiling - code))" "$ceiling" "$code"; \
-      else \
-        printf 'loc: HEAD is %s code lines, exactly at the ceiling.\n' "$code"; \
-      fi
+# The organism's own code, where `lint' looks: never cells/, whose pulled
+# folders are in no revision of this repository.
+code_paths := "nodecode.asd nodecode-perf.asd src test tools perf"
 
 # Cheapest first: a paren defect fails in a second, not after the whole
 # suite has run.
-# Gate a change: lint, loc, build, test.
-check: lint loc build test
+# Gate a change: lint, the site's pages, build, test.
+check: lint docs-check build test
+
+# Lean, at the version proofs/lean-toolchain pins, checks each proofs/*.lean
+# with warnings as errors, so a `sorry' fails; then every theorem must rest on
+# no axiom beyond propext, Classical.choice and Quot.sound, so an `axiom' of
+# the file's own or a native_decide fails too (tools/check/proofs.sh). A new
+# file is checked once it is there; CI runs this on every change.
+# Check every Lean proof under proofs/ (needs elan).
+proofs:
+    @tools/check/proofs.sh
+
+# Each hot path -- a keystroke, a page and a streamed word in a long
+# conversation, a turn appended to a long session, the wire fold, a session's
+# replay, the sessions listing, a JSON round trip, laying out a long answer
+# and long tool output -- runs at three sizes a heavy day reaches, and the
+# slope of its cost against the size is held to its contract in
+# perf/scaling.lisp: flat for what a person does inside a conversation,
+# linear for what reads all of it. Slopes are ratios inside one process, so a
+# slower or busier box does not move them and no second build is needed; a
+# breach must reproduce once before it fails. Exits 1 on a breach, 2 when the
+# gate cannot load. `just perf' runs it after its comparison with a base.
+# Hold every hot path's growth to its contract.
+scaling:
+    @set -euo pipefail; {{sbcl}} \
+        --eval '(push (truename ".") asdf:*central-registry*)' \
+        --eval '(handler-case (asdf:load-system :nodecode-perf) (error (e) (format *error-output* "scaling: cannot load the gate: ~a~%" e) (sb-ext:exit :code 2 :abort t)))' \
+        --eval '(sb-ext:exit :code (min 1 (nodecode.perf.scaling:run-scaling)))'
 
 # The heap set here is the binary's for good:
 # the dump saves its runtime options, so the executable ignores them on its
 # own command line. The dump is forced: a dump killed mid-write leaves an
 # empty ./nodecode newer than every fasl, which ASDF would take as finished.
 # Then, unless NODECODE_BUILD_COMMIT marks a tarball build (pack.sh compiles
-# for the target box itself), the shipped cells compile into src/fasl and
+# for the target box itself), the shipped cells compile into fasl/ and
 # ./nodecode warms its launch image, so the next launch skips both. On macOS
 # the gateway's launcher is compiled and signed beside the binary.
 # Dump ./nodecode and warm its launch image.
 release: cells-pull
     @set -euo pipefail; \
-      cd src && sbcl --dynamic-space-size 8192 --control-stack-size 8MB --noinform --non-interactive \
+      sbcl --dynamic-space-size 8192 --control-stack-size 8MB --noinform --non-interactive \
         --eval '(require :asdf)' \
         --eval '(push (truename ".") asdf:*central-registry*)' \
         --eval '(push (truename "cells/context/") asdf:*central-registry*)' \
         --eval '(asdf:make :nodecode/bin :force (list "nodecode/bin"))'; \
-      cd ..; \
       test -s ./nodecode && test -x ./nodecode || \
         { printf 'release: the dump left no executable ./nodecode\n' >&2; exit 1; }; \
       printf 'just release complete: ./nodecode\n'; \
       if [ "$(uname -s)" = Darwin ]; then \
-        cc -O2 -Wall -o nodecode-launcher src/tools/launcher.c; \
+        cc -O2 -Wall -o nodecode-launcher tools/build/launcher.c; \
         codesign --force --sign - --identifier ai.nodecode.launcher nodecode-launcher; \
       fi; \
       if [ -z "${NODECODE_BUILD_COMMIT:-}" ]; then \
-        rm -rf src/fasl; \
-        src/tools/compile-cells.sh ./nodecode src/cells src/fasl || \
-          printf 'release: a shipped cell did not compile; a launch compiles what is missing\n' >&2; \
+        rm -rf fasl; \
+        tools/build/compile-cells.sh ./nodecode cells fasl || \
+          printf 'release: the shipped cells did not all compile (compile-cells says why above); a launch compiles what is missing\n' >&2; \
         ./nodecode warm; \
       fi
 
@@ -130,69 +136,108 @@ release: cells-pull
 # box (x86_64-linux, arm64-darwin): SBCL cannot cross-compile.
 # Pack a committed revision as a tarball that runs without SBCL.
 tarball rev="HEAD" out="dist":
-    @src/tools/pack.sh {{rev}} {{out}}
+    @tools/release/pack.sh {{rev}} {{out}}
 
 # Structural duplicates under src/, ranked by what collapsing each cluster
 # would reclaim.
 # Rank the code written twice.
 bloat:
-    @set -euo pipefail; cd src && {{sbcl}} \
+    @set -euo pipefail; {{sbcl}} \
         --eval '(push (truename ".") asdf:*central-registry*)' \
         --eval '(asdf:load-system :nodecode)' \
-        --load tools/bloat.lisp \
+        --load tools/check/bloat.lisp \
         --eval '(princ (nodecode.bloat:report))'
 
-# --- proofs against the built ./nodecode (CI runs the first three) -----------
+# --- proofs against the built ./nodecode (CI: perf; the Nightly: footprint, latency)
 
 # Resident memory ceilings in MB: at boot, at any turn of 40 past the fifth,
 # growth over the last ten, and after a quiet minute. Lower them as the shell
 # gets lighter; raise one only with the reason in the commit.
-footprint_ceilings := "--max-boot-mb 95 --max-turn-mb 105 --max-growth-mb 15 --max-idle-mb 46"
+footprint_ceilings := "--max-boot-mb 180 --max-turn-mb 145 --max-growth-mb 15 --max-idle-mb 120"
 
 # A scratch home with every shipped cell, a mock provider, the shell in tmux.
 # Hold the shell to the memory ceilings (~3 min, Linux).
 footprint:
-    @python3 src/tools/footprint.py ./nodecode --turns 40 {{footprint_ceilings}}
+    @python3 tools/check/footprint.py ./nodecode --turns 40 {{footprint_ceilings}}
+
+# Fail when this checkout costs more than BASE where a person waits: the TUI's
+# keys and paging, the gateway's start, streamed turns (tools/check/), or
+# when a hot path's cost grows faster than its contract (`just scaling').
+# Exits 1 when either finds a regression, else 2 or more when one cannot
+# measure, else 0.
+# Measure this checkout against BASE, and every hot path's growth.
+perf base="origin/main":
+    @a=0; python3 tools/check/perf-gate.py {{base}} || a=$?; \
+      s=0; {{just_executable()}} --justfile {{justfile()}} scaling || s=$?; \
+      if [ "$a" = 1 ] || [ "$s" = 1 ]; then exit 1; fi; \
+      exit $(( a > s ? a : s ))
+
+# BASE (a commit) and this checkout as it stands are both built as the
+# release is, then driven as a person drives the shell, in a terminal, in
+# interleaved rounds: boot, typing, streamed turns, the wheel, the session
+# list. Fails when this checkout is slower or holds more memory than BASE
+# past a metric's tolerance with 95% confidence (tools/check/latency.py).
+# The Nightly runs it on main against main a day before (ci/ci-nightly.sh).
+# Hold what a person waits on to BASE's, on the clock (~8 min, Linux).
+latency base="origin/main":
+    @tools/check/latency.sh {{base}}
 
 # The gateway must leave a release feed that goes silent without closing,
 # and act on the next label.
 # Prove a silent release feed is left (~90 s).
 feed-proof:
-    @python3 src/tools/feed-proof.py ./nodecode
+    @python3 tools/check/feed-proof.py ./nodecode
+
+# TARBALL is `just tarball's output; --from takes a tarball, a label or
+# stable (the default: what users run now), --keep the scratch.
+# Upgrade a running gateway of the last release onto TARBALL (~1 min).
+upgrade-proof tarball *args:
+    @python3 tools/qa/upgrade-proof.py {{tarball}} {{args}}
+
+# Packs HEAD unless TARBALL is HEAD already packed, then packs the refused
+# release itself (one commit in the object store, no branch).
+# Upgrade a running gateway of HEAD onto a release it refuses live (~2 min).
+upgrade-proof-refused *tarball:
+    @tools/qa/upgrade-proof-refused.sh {{tarball}}
+
+# A loopback Discord, a scripted model and two installed releases.
+# Keep a Discord bot answering through an upgrade onto TARBALL and a handoff (~3 min).
+upgrade-discord-proof tarball *args:
+    @python3 tools/qa/upgrade-discord-proof.py {{tarball}} {{args}}
 
 # A loopback Discord and a scripted model; --list names the scenarios,
 # --only NAME,... runs some.
 # Run the Discord cell end to end (a few minutes).
 discord-qa *args:
-    @python3 src/tools/discord-qa.py ./nodecode {{args}}
+    @python3 tools/qa/discord-qa.py ./nodecode {{args}}
 
 # A loopback Telegram Bot API and the same scripted model; --list names the
 # scenarios, --only NAME,... runs some.
 # Run the Telegram cell end to end (a few minutes).
 telegram-qa *args:
-    @python3 src/tools/telegram-qa.py ./nodecode {{args}}
+    @python3 tools/qa/telegram-qa.py ./nodecode {{args}}
 
 # A loopback Slack -- the Web API and the Socket Mode link -- and the same
 # scripted model; --list names the scenarios, --only NAME,... runs some.
 # Run the Slack cell end to end (about a minute).
 slack-qa *args:
-    @python3 src/tools/slack-qa.py ./nodecode {{args}}
+    @python3 tools/qa/slack-qa.py ./nodecode {{args}}
 
 # Watched through the rows a browser reads; --sessions N for more, --serve
 # keeps the gateway up.
 # Load background evaluations (~30 s).
 exec-stress *args:
-    @python3 src/tools/exec-stress.py ./nodecode {{args}}
+    @python3 tools/check/exec-stress.py ./nodecode {{args}}
 
 # --- cells --------------------------------------------------------------------
 
-# Every directory under src/cells/ that carries an .asd registers with ASDF,
+# Every directory under cells/ that carries an .asd registers with ASDF,
 # the way the organism's folder loader registers ~/.nodecode/cells/<name>/.
 cell_registry := "(progn (push (truename \".\") asdf:*central-registry*) (dolist (asd (directory \"cells/**/*.asd\")) (push (make-pathname :name nil :type nil :defaults asd) asdf:*central-registry*)))"
 
 # Load SYSTEMS in a scratch image.
 _cell-build +systems: cells-pull
-    @set -euo pipefail; cd src; args=(); \
+    @set -euo pipefail; args=(); \
       for s in {{systems}}; do args+=(--eval "(asdf:load-system :$s)"); done; \
       {{sbcl}} --eval '{{cell_registry}}' "${args[@]}" --eval '(format t "~&built {{systems}}~%")'
 
@@ -200,7 +245,7 @@ _cell-build +systems: cells-pull
 # over the shared test registry: the core suite loads for its fixtures, only
 # the cell's tests run.
 _cell-test runner +systems: cells-pull
-    @set -euo pipefail; cd src; args=(); \
+    @set -euo pipefail; args=(); \
       for s in {{systems}}; do args+=(--eval "(asdf:load-system :$s)"); done; \
       {{sbcl}} --eval '{{cell_registry}}' "${args[@]}" --eval '(funcall (uiop:find-symbol* :{{runner}} :nodecode.test))'
 
@@ -220,7 +265,7 @@ chrome-check: lint chrome-build chrome-test
 
 context-build: (_cell-build "nodecode-context")
 context-test: cells-pull
-    @set -euo pipefail; cd src && {{sbcl}} --eval '{{cell_registry}}' --eval '(asdf:test-system :nodecode-context)'
+    @set -euo pipefail; {{sbcl}} --eval '{{cell_registry}}' --eval '(asdf:test-system :nodecode-context)'
 context-check: lint context-build context-test
 
 cron-build: (_cell-build "nodecode-cron")

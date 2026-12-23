@@ -4,28 +4,75 @@ name: Release
 #
 #   git tag v0.1.2 <commit> && git push origin v0.1.2
 #
-# The tag must match :version in src/nodecode.asd at that commit, and the
-# commit must be on main. The three archives are built on the same
+# The tag must match :version in nodecode.asd at that commit, and the
+# commit must be on main. The four archives are built on the same
 # self-hosted runners that build every CI run, with the same scripts -- the
-# Linux tarball by pack.sh, the Mac tarball by pack-macos.sh, the Windows zip
-# by release-windows.ps1 in the Windows guest -- and handed to one publish
+# Linux tarball by pack.sh, the Apple Silicon and Intel Mac tarballs by
+# pack-macos.sh (--arch x86_64 for Intel), the Windows zip by
+# release-windows.ps1 in the Windows guest -- and handed to one publish
 # job, which packs nothing: publish.sh finds every archive already built,
 # ships them, proves the bytes the site serves, writes the channel pointers,
 # and lists the release on GitHub under the tag. Nothing builds on the
 # machine that pushes the tag.
 #
+# The Linux tarball is handed over only once a gateway of the release users
+# run now, serving with no unit, has moved onto it (upgrade-proof.py).
+#
+# Nothing is published unless every Lean proof under proofs/ checks at the
+# tagged commit: the Proofs job is CI's own (ci-proofs.sh), and Publish
+# needs it.
+#
 # Run by hand (Actions > Release > Run workflow, from main) it is a
-# rehearsal: the same three builds, the archives handed over, the Windows
+# rehearsal: the same four builds, the archives handed over, the Windows
 # tar.zst packed, and every credential the publish uses tried -- no archive is
 # shipped, no pointer moves, no release is listed.
 #
+# Every night (and by hand with mode nightly) it is a nightly: main's newest
+# commit a CI run went green on, built and proved the same way and published
+# to the nightly channel alone -- the nightly pointers move, and nothing else:
+# no tag, no GitHub release, the installers and the stable pointers as they
+# were. Nothing installs or follows nightly unless told to: an install reads
+# the stable pointer unless NODECODE_CHANNEL says otherwise, and a home stable
+# unless its config's `update.channel' does. A night whose newest green commit
+# the nightly pointers already name builds nothing (release-check.sh).
+#
+# A platform can be held back while the others release. The repository
+# variable NODECODE_PUBLISH_SKIP_WINDOWS (Settings > Secrets and variables >
+# Actions > Variables, or `gh variable set NODECODE_PUBLISH_SKIP_WINDOWS
+# --body 1') holds Windows on the release it runs for every publish, a tag's
+# and each nightly's, until the variable is deleted: no Windows archive ships,
+# every Windows pointer and install.ps1 stay where they are, and the notes say
+# so. The Windows job still builds and smokes each release; its zip is not
+# shipped (platforms.sh). NODECODE_PUBLISH_SKIP_MACOS_INTEL holds the Intel
+# Mac the same way: no x86_64-darwin archive ships and every x86_64-darwin
+# pointer stays, while its job still builds and smokes the release.
+#
+# The Windows job signs nodecode.exe and its launcher as Foresight Labs
+# before it smokes and zips them (sign-windows.ps1: Azure Artifact Signing,
+# through the release environment's OIDC identity). Signing is what the
+# Windows hold waited on; the variable still decides when it lifts.
+#
+# The nightly is never behind stable: a tag's publish also moves each nightly
+# pointer that names a commit the tag carries (publish.sh), so the homes on
+# nightly take the release with everyone else, and the Linux job proves that
+# upgrade from the nightly they run.
+#
 # The publish job's credentials are the `release' environment's secrets,
 # which that environment hands only to a v* tag or to main: a pull request's
-# code runs the build jobs at most, and those hold no secret.
+# code runs the build jobs at most, and those hold no secret. The Windows job
+# takes the same environment for its signing identity, and no secret with it.
 on:
   push:
     tags: ['v*']
+  schedule:
+    - cron: "47 4 * * *"
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "rehearse: build and check, move nothing. nightly: publish main's newest green commit to the nightly channel"
+        type: choice
+        options: [rehearse, nightly]
+        default: rehearse
 
 permissions:
   contents: read
@@ -40,29 +87,72 @@ jobs:
     name: Version
     runs-on: [self-hosted, nc-linux]
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
+      commit: ${{ steps.check.outputs.commit }}
       label: ${{ steps.check.outputs.label }}
       version: ${{ steps.check.outputs.version }}
+      mode: ${{ steps.check.outputs.mode }}
+      skip: ${{ steps.check.outputs.skip }}
+      nightly_follows: ${{ steps.check.outputs.nightly_follows }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: The tag names main's commit and its version
+      - name: Which commit the run builds, and whether it may be released
         id: check
-        run: src/tools/release-check.sh
+        run: tools/release/release-check.sh
+        env:
+          NODECODE_RELEASE_MODE: ${{ github.event_name == 'push' && 'publish' || github.event_name == 'schedule' && 'nightly' || inputs.mode }}
+          NODECODE_PUBLISH_SKIP_WINDOWS: ${{ vars.NODECODE_PUBLISH_SKIP_WINDOWS }}
+          NODECODE_PUBLISH_SKIP_MACOS_INTEL: ${{ vars.NODECODE_PUBLISH_SKIP_MACOS_INTEL }}
+          GH_TOKEN: ${{ github.token }}
 
   linux:
     name: Linux
     needs: check
+    if: needs.check.outputs.skip != 'true'
     runs-on: [self-hosted, nc-linux]
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.commit }}
       # Relative: pack.sh writes OUT under the checkout.
       - name: Pack the Linux tarball (pack.sh)
         run: just tarball HEAD release-out
         env:
           NODECODE_BUILD_HOME: /var/tmp/nodecode-ci-build
+      # What users meet: a gateway of the release stable names now, started by
+      # hand with no unit, takes this build from a folder host while it serves,
+      # and a shell of this build runs turns on it. A fresh install proves
+      # none of that.
+      - name: Upgrade a running gateway of the last release onto it (upgrade-proof.py)
+        run: python3 tools/qa/upgrade-proof.py release-out/nodecode-${{ needs.check.outputs.label }}-x86_64-linux.tar.gz
+      # And once users run this build: a release it cannot take live must
+      # still end with its gateway serving that release, unit or not.
+      - name: Upgrade a running gateway of it onto a release it refuses live (upgrade-proof-refused.sh)
+        run: tools/qa/upgrade-proof-refused.sh release-out/nodecode-${{ needs.check.outputs.label }}-x86_64-linux.tar.gz
+        env:
+          NODECODE_BUILD_HOME: /var/tmp/nodecode-ci-build
+      # And a person's bot through all of it: a gateway of the release stable
+      # names now, its Discord bot answering, takes this build; then this
+      # build's gateway takes over from an old one while an old process points
+      # the home's cell links back into its release. The bot answers after each.
+      - name: Keep a Discord bot answering through the upgrade (upgrade-discord-proof.py)
+        run: python3 tools/qa/upgrade-discord-proof.py release-out/nodecode-${{ needs.check.outputs.label }}-x86_64-linux.tar.gz
+      # A nightly is taken by the homes on the nightly before it as well as by
+      # the ones that switch from stable, and so is a tag the nightly follows.
+      # The read carries a cache-buster: the zone holds the plain pointer for
+      # hours. No nightly yet: stable's proof above is the one.
+      - name: Upgrade a running gateway of the last nightly onto it (upgrade-proof.py)
+        if: needs.check.outputs.mode == 'nightly' || needs.check.outputs.nightly_follows == 'true'
+        run: |
+          previous="$(curl -fsS -m 20 "https://nodecode.ai/dl/nightly-x86_64-linux?cb=$(date +%s)" | tr -d '[:space:]')" || previous=''
+          if [ -z "$previous" ]; then echo 'upgrade-proof: no nightly is published yet; the proof from stable stands'; exit 0; fi
+          python3 tools/qa/upgrade-proof.py --from "$previous" release-out/nodecode-${{ needs.check.outputs.label }}-x86_64-linux.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: release-x86_64-linux
@@ -73,12 +163,15 @@ jobs:
   macos:
     name: macOS
     needs: check
+    if: needs.check.outputs.skip != 'true'
     runs-on: [self-hosted, nc-mac-driver]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.commit }}
       - name: Pack the Mac tarball on the Mac (pack-macos.sh)
-        run: src/tools/pack-macos.sh HEAD "$RUNNER_TEMP/release"
+        run: tools/release/pack-macos.sh HEAD "$RUNNER_TEMP/release"
         env:
           NODECODE_MACOS_BUILD_DIR: /Users/Shared/nodecode-ci
       - uses: actions/upload-artifact@v4
@@ -88,16 +181,53 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # The Intel Mac, driven by the same runner as the Apple Silicon one, over
+  # ssh to NODECODE_MACOS_INTEL_HOST; built for macOS 10.15 and later.
+  macos-intel:
+    name: macOS Intel
+    needs: check
+    if: needs.check.outputs.skip != 'true'
+    runs-on: [self-hosted, nc-mac-driver]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+      - name: Pack the Intel Mac tarball on the Intel Mac (pack-macos.sh --arch x86_64)
+        run: tools/release/pack-macos.sh --arch x86_64 HEAD "$RUNNER_TEMP/release"
+        env:
+          NODECODE_MACOS_BUILD_DIR: /Users/Shared/nodecode-ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-x86_64-darwin
+          path: ${{ runner.temp }}/release/nodecode-${{ needs.check.outputs.label }}-x86_64-darwin.tar.gz*
+          retention-days: 7
+          if-no-files-found: error
+
   windows:
     name: Windows
     needs: check
+    if: needs.check.outputs.skip != 'true'
     runs-on: [self-hosted, nc-windows]
     timeout-minutes: 45
+    # The release environment holds the signing identity (no key, no
+    # password: Azure trusts this job's GitHub OIDC token), and hands it only
+    # to main and v* tags.
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
-      - name: Build, smoke and zip the Windows release (release-windows.ps1)
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+      - name: Build, sign, smoke and zip the Windows release (release-windows.ps1)
         shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File src\tools\ci-windows.ps1 -Root "$env:RUNNER_TEMP\nodecode-release"
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci\ci-windows.ps1 -Root "$env:RUNNER_TEMP\nodecode-release"
+        env:
+          NODECODE_SIGN: azure
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
       - uses: actions/upload-artifact@v4
         with:
           name: release-x86_64-windows
@@ -105,15 +235,31 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  proofs:
+    name: Proofs
+    needs: check
+    if: needs.check.outputs.skip != 'true'
+    runs-on: [self-hosted, nc-linux]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+      - name: Check every Lean proof under proofs/ (ci-proofs.sh)
+        run: tools/ci/ci-proofs.sh
+
   publish:
     name: Publish
-    needs: [check, linux, macos, windows]
+    needs: [check, linux, macos, macos-intel, windows, proofs]
+    if: needs.check.outputs.skip != 'true'
     runs-on: [self-hosted, nc-linux]
     environment: release
     timeout-minutes: 30
     permissions:
       contents: write
     steps:
+      # The scripts are this run's own, the workflow's commit; what they
+      # publish is the commit the check named (a nightly's may be older).
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -122,8 +268,8 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: ${{ runner.temp }}/dist
-      - name: ${{ github.event_name == 'push' && format('Publish {0} as v{1}', needs.check.outputs.label, needs.check.outputs.version) || 'Check the archives and every credential; move nothing' }}
-        run: src/tools/release-publish.sh "${{ github.event_name == 'push' && 'publish' || 'rehearse' }}" "$RUNNER_TEMP/dist"
+      - name: ${{ needs.check.outputs.mode == 'publish' && format('Publish {0} as v{1}', needs.check.outputs.label, needs.check.outputs.version) || needs.check.outputs.mode == 'nightly' && format('Publish {0} to the nightly channel', needs.check.outputs.label) || 'Check the archives and every credential; move nothing' }}
+        run: tools/release/release-publish.sh "${{ needs.check.outputs.mode }}" "$RUNNER_TEMP/dist" "${{ needs.check.outputs.commit }}"
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISH_ENV: ${{ secrets.PUBLISH_ENV }}
@@ -131,6 +277,10 @@ jobs:
           PUBLISH_SSH_KEY: ${{ secrets.PUBLISH_SSH_KEY }}
           PUBLISH_KNOWN_HOSTS: ${{ secrets.PUBLISH_KNOWN_HOSTS }}
           SITE_DEPLOY_KEY: ${{ secrets.SITE_DEPLOY_KEY }}
+          BUNNY_DL_STORAGE_KEY: ${{ secrets.BUNNY_DL_STORAGE_KEY }}
+          BUNNY_API_KEY: ${{ secrets.BUNNY_API_KEY }}
+          NODECODE_PUBLISH_SKIP_WINDOWS: ${{ vars.NODECODE_PUBLISH_SKIP_WINDOWS }}
+          NODECODE_PUBLISH_SKIP_MACOS_INTEL: ${{ vars.NODECODE_PUBLISH_SKIP_MACOS_INTEL }}
       - name: Clear the downloaded archives
         if: always()
         run: rm -rf "$RUNNER_TEMP/dist"
