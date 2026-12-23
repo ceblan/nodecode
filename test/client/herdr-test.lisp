@@ -55,6 +55,11 @@ NLE::HERDR-LAUNCH recording its argv instead of spawning."
                (butlast (second (herdr-launches)) 2)))
     (is (null (member "--state" (second (herdr-launches)) :test #'equal)))))
 
+(deftest herdr-state-does-not-outlive-its-process ()
+  ;; The release build folds a turn before it dumps: a state left in the image
+  ;; made every launch's first `idle' a repeat, never sent.
+  (is (assoc 'nle::*herdr-state* nlk::*startup-parameters*) "an image start forgets it"))
+
 (deftest herdr-sequence-only-rises ()
   (with-herdr ()
     (nle::herdr-report :idle)

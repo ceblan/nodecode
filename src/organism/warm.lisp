@@ -87,8 +87,9 @@
                ;; The replay's ready frame arms the shell's one boot trim
                ;; (TRIM-BEHIND-THE-READY-FRAME), a thread no dump may hold
                ;; and a flag no launch may inherit set: held off here, and
-               ;; left unarmed for the image.
-               (setf *boot-trim-done* t)
+               ;; left unarmed for the image. Nor is the build's pane a
+               ;; shell's: a state already told keeps herdr from hearing it.
+               (setf *boot-trim-done* t *herdr-state* :idle)
                (let* ((replayed (bt2:make-semaphore :name "warm-replayed"))
                       (ws (gateway-client port "warm-token")))
                  (wsd:on :message ws
@@ -109,7 +110,7 @@
                  (with-cleanup ((nlk:sever-websocket ws :grace-seconds 1))
                    (unless (bt2:wait-on-semaphore replayed :timeout 10)
                      (error "warm-image: the sync stream never replayed"))))
-               (setf *boot-trim-done* nil)
+               (setf *boot-trim-done* nil *herdr-state* nil)
                (nlt::render renderer (nlt:view model))
                (fresh-session-id))
           ;; Order carries the shutdown: dropping the pool closes the client

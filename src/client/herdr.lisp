@@ -20,7 +20,9 @@
 
 (in-package #:nodecode.evolved)
 
-(defvar *herdr-state* nil
+;; A startup parameter: a dump that folded a turn would carry its state, and
+;; the first report of every launch would read as a repeat.
+(nlk::define-startup-parameter *herdr-state* nil
   "The last state reported for this shell -- :WORKING, :IDLE or :RELEASED --
 or NIL before the first: what makes a repeat free.")
 
